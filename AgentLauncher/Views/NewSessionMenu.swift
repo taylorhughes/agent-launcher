@@ -5,6 +5,13 @@ struct NewSessionMenu: View {
     @ObservedObject var model: LauncherModel
     let agent: Agent
 
+    private static let headerHeight: CGFloat = 34
+    private static let padding: CGFloat = 4
+
+    static func height(folderCount: Int) -> CGFloat {
+        headerHeight + 1 + CGFloat(folderCount + 1) * Metrics.rowHeight + 2 * padding
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             SectionLabel {
@@ -12,8 +19,8 @@ struct NewSessionMenu: View {
                 Text(agent.displayName).foregroundStyle(agent.tint)
                 Text("session in")
             }
-            .frame(height: 30, alignment: .bottom)
             .padding(.bottom, 4)
+            .frame(height: Self.headerHeight, alignment: .bottom)
 
             ForEach(model.recentFolders) { folder in
                 Button { model.startSession(agent: agent, in: folder) } label: {
@@ -38,7 +45,7 @@ struct NewSessionMenu: View {
             }
             .buttonStyle(HoverButtonStyle())
         }
-        .padding(4)
+        .padding(Self.padding)
         .frame(width: model.panelWidth)
         .background(PanelBackground(opacity: 0.30))
     }

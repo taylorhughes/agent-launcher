@@ -1,6 +1,6 @@
 # Agent Launcher
 
-A small always-on-top panel in the top left corner of the screen that lists your recent
+A small always-on-top panel on your desktop that lists your recent
 coding-agent sessions (Claude Code and Codex) by latest activity, and starts new ones.
 
 The panel refreshes local session metadata every five seconds. Click a title to open
@@ -18,8 +18,8 @@ xcodebuild -project AgentLauncher.xcodeproj -scheme AgentLauncher -configuration
 open -n build/Build/Products/Debug/AgentLauncher.app
 ```
 
-The app has no Dock icon or menu bar. Drag the panel’s right edge to resize it. The
-launcher remembers the width. Right-click the panel to quit.
+The app has no Dock icon or menu bar. Drag a session row to move the panel anywhere, including past a screen edge. Drag its right edge to resize it.
+The launcher remembers its position and width. Open the gear menu to quit.
 
 The project uses a folder-synchronised group: any file added under `AgentLauncher/` is
 built, with no project-file edit.

@@ -5,6 +5,11 @@ import SwiftUI
 /// A borderless window that floats over every app and Space and never takes focus
 /// from the app the person is working in.
 final class FloatingPanel: NSPanel {
+    /// The proposed window top left and pointer location, both in screen coordinates.
+    var moveFromRow: ((NSPoint, NSPoint) -> Void)?
+
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
+
     init() {
         super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
                    backing: .buffered, defer: false)
@@ -67,8 +72,8 @@ private final class PanelHostingView<Content: View>: NSHostingView<Content> {
     }
 }
 
-/// Keeps the panel in the top left corner of the main screen, and only as tall as what
-/// it shows, so the rest of the screen stays clickable. The window grows to the full
+/// Keeps the panel at its chosen position on screen, and only as tall as what
+/// it shows, so the rest of the screen stays clickable. The window grows to the required
 /// height before the panel expands or a menu opens, and shrinks back once the
 /// animation has finished; the animation itself is SwiftUI's, inside the window.
 @MainActor
@@ -81,8 +86,20 @@ final class PanelController {
     /// A little longer than the panel's own animation.
     private let shrinkDelay: TimeInterval = 0.5
 
-    init(model: LauncherModel) {
+    private let preferences: UserDefaults
+    private var displayID: Int?
+    /// Distance from the top left of the display's usable area.
+    private var offset: NSPoint
+
+    init(model: LauncherModel, preferences: UserDefaults = .standard) {
+        self.preferences = preferences
+        let position = preferences.dictionary(forKey: "panelPosition")
+        displayID = position?["display"] as? Int
+        offset = NSPoint(x: position?["left"] as? CGFloat ?? 0, y: position?["top"] as? CGFloat ?? 0)
         self.model = model
+        panel.moveFromRow = { [weak self] topLeft, pointer in
+            self?.move(to: topLeft, pointer: pointer)
+        }
         let host = PanelHostingView(rootView: LauncherView(model: model))
         host.sizingOptions = [] // the window's size is ours, not the content's
         host.onPointerInside = { [weak model] inside in
@@ -90,7 +107,7 @@ final class PanelController {
         }
         host.onActivity = { [weak model] in model?.noteInteraction() }
         panel.contentView = host
-        model.prepareForFullHeight = { [weak self] in self?.layout(growing: true) }
+        model.prepareForGrowth = { [weak self] in self?.layout(preparing: $0) }
 
         model.objectWillChange
             .receive(on: DispatchQueue.main)
@@ -106,18 +123,43 @@ final class PanelController {
         panel.orderFrontRegardless()
     }
 
-    private func layout(immediately: Bool = false, growing: Bool = false) {
-        guard let screen = NSScreen.main ?? NSScreen.screens.first else { return }
+    private func move(to topLeft: NSPoint, pointer: NSPoint) {
+        let underPointer = NSScreen.screens.first { $0.frame.contains(pointer) }
+        guard let screen = underPointer ?? panel.screen ?? NSScreen.main else { return }
+        displayID = screen.displayID
+        offset = NSPoint(x: topLeft.x - screen.visibleFrame.minX, y: screen.visibleFrame.maxY - topLeft.y)
+        layout(immediately: true)
+        if let displayID {
+            preferences.set(["display": displayID, "left": offset.x, "top": offset.y], forKey: "panelPosition")
+        }
+    }
+
+    private func layout(immediately: Bool = false, preparing: PanelPresentation? = nil) {
+        let chosen = NSScreen.screens.first { $0.displayID == displayID }
+        guard let screen = chosen ?? NSScreen.main ?? NSScreen.screens.first else { return }
         let visible = screen.visibleFrame
         model.resizePanel(to: model.panelWidth, availableWidth: visible.width - 2 * Metrics.inset)
         let fullHeight = visible.height
-        let expandedHeight = fullHeight - Metrics.inset * 2
+        // Fit the expanded list below its anchor when possible. Dragging the anchor itself is unrestricted.
+        let minimumHeight = Metrics.rowHeight + Metrics.footerHeight + Metrics.inset * 2
+        let expandedWindowHeight = min(fullHeight, max(minimumHeight, fullHeight - offset.y))
+        let expandedHeight = expandedWindowHeight - Metrics.inset * 2
         if model.expandedHeight != expandedHeight { model.expandedHeight = expandedHeight }
 
-        let needsFullHeight = growing || model.isExpanded || model.menuAgent != nil
-        let height = needsFullHeight ? fullHeight : min(fullHeight, model.collapsedPanelHeight + Metrics.inset * 3)
-        let frame = NSRect(x: visible.minX, y: visible.maxY - height,
-                           width: model.panelWidth + Metrics.inset * 2, height: height)
+        let presentation = preparing ?? (model.isExpanded ? .expanded : model.menuAgent == nil ? .compact : .folderMenu)
+        let compactHeight = model.collapsedPanelHeight + Metrics.inset * 3
+        let height: CGFloat
+        switch presentation {
+        case .expanded:
+            height = expandedWindowHeight
+        case .compact:
+            height = min(compactHeight, fullHeight)
+        case .folderMenu:
+            height = min(compactHeight + 6 + NewSessionMenu.height(folderCount: model.recentFolders.count), fullHeight)
+        }
+        let width = model.panelWidth + Metrics.inset * 2
+        let frame = NSRect(x: visible.minX + offset.x, y: visible.maxY - offset.y - height,
+                           width: width, height: height)
 
         shrink?.cancel()
         if immediately || frame.height >= panel.frame.height {
@@ -128,4 +170,8 @@ final class PanelController {
             DispatchQueue.main.asyncAfter(deadline: .now() + shrinkDelay, execute: work)
         }
     }
+}
+
+private extension NSScreen {
+    var displayID: Int? { deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? Int }
 }

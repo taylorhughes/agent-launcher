@@ -48,6 +48,7 @@ struct LauncherView: View {
     private func sessionRows(_ sessions: [AgentSession]) -> some View {
         if sessions.isEmpty {
             EmptySessionsRow()
+                .overlay { PanelDragSurface().accessibilityHidden(true) }
         } else {
             ForEach(sessions) { session in
                 SessionRow(session: session, now: model.now) { model.open(session) }
@@ -61,21 +62,20 @@ struct LauncherView: View {
             if model.isExpanded {
                 ScrollView {
                     LazyVStack(spacing: 0) {
-                        sessionRows(model.sortedSessions)
+                        sessionRows(model.displayedSessions)
                     }
-                    .padding(.top, Metrics.listTopPadding)
                     .padding(.horizontal, 4)
                 }
             } else {
-                let sessions = model.activeSessions
+                let sessions = model.displayedSessions
                 ViewThatFits(in: .vertical) {
                     VStack(spacing: 0) { sessionRows(sessions) }
                     ScrollView {
                         LazyVStack(spacing: 0) { sessionRows(sessions) }
                     }
                 }
-                .padding(.top, Metrics.listTopPadding)
                 .padding(.horizontal, 4)
+                .padding(.top, Metrics.listTopPadding)
             }
             FooterBar(model: model)
         }

@@ -11,6 +11,8 @@ enum Metrics {
     static let inset: CGFloat = 12
 }
 
+enum PanelPresentation { case compact, expanded, folderMenu }
+
 /// Everything the panel draws. A backend fills `sessions` and `recentFolders`;
 /// the views read them and call the action methods at the bottom.
 @MainActor
@@ -19,18 +21,43 @@ final class LauncherModel: ObservableObject {
 
     /// Every known session, in any order.
     @Published var sessions: [AgentSession] = [] {
-        didSet { updateUnreadRows(previous: oldValue) }
+        didSet {
+            updateUnreadRows(previous: oldValue)
+            // The pointer may already be here when the first backend snapshot arrives.
+            if pointerInside && heldRows == nil { captureRowOrder() }
+        }
     }
     /// Folders offered by the + buttons, most recent first.
     @Published var recentFolders: [ProjectFolder] = []
 
     // MARK: UI state
 
-    @Published private(set) var isExpanded = false { didSet { restartAutoCollapse() } }
+    @Published private(set) var isExpanded = false {
+        didSet {
+            collapseAfterVisit = false
+            if pointerInside && isExpanded != oldValue { captureRowOrder() }
+            restartAutoCollapse()
+        }
+    }
     /// The agent whose new-session menu is open.
     @Published private(set) var menuAgent: Agent? { didSet { restartAutoCollapse() } }
     /// Whether the pointer is over the panel's window. The window sets it.
-    var pointerInside = false { didSet { restartAutoCollapse() } }
+    var pointerInside = false {
+        didSet {
+            guard pointerInside != oldValue else { return }
+            if pointerInside {
+                captureRowOrder()
+            } else {
+                heldRows = nil
+                if collapseAfterVisit { isExpanded = false }
+            }
+            restartAutoCollapse()
+        }
+    }
+
+    // Hold the rows themselves so even a session removed by a refresh keeps its slot.
+    @Published private var heldRows: [AgentSession]?
+    private var collapseAfterVisit = false
     /// Refreshes the relative times displayed beside the rows.
     @Published private(set) var now = Date()
     /// The panel's height when expanded; the window sets it from the screen.
@@ -52,7 +79,7 @@ final class LauncherModel: ObservableObject {
     /// Called before the panel expands or a menu opens, so the window can grow first.
     /// The state changes on the next turn of the run loop: a window that resized in the
     /// same update as the panel was animated along with it, and the panel left its corner.
-    var prepareForFullHeight: (() -> Void)?
+    var prepareForGrowth: ((PanelPresentation) -> Void)?
 
     /// An expanded panel or open menu closes itself this long after the pointer leaves.
     var autoCollapseDelay: TimeInterval = 25
@@ -106,6 +133,17 @@ final class LauncherModel: ObservableObject {
         }
     }
 
+    private func captureRowOrder() {
+        let rows = isExpanded ? sortedSessions : activeSessions
+        heldRows = rows.isEmpty ? nil : rows
+    }
+
+    var displayedSessions: [AgentSession] {
+        guard let heldRows else { return isExpanded ? sortedSessions : activeSessions }
+        let latest = Dictionary(uniqueKeysWithValues: sortedSessions.map { ($0.id, $0) })
+        return heldRows.map { latest[$0.id] ?? $0 }
+    }
+
     private func updateUnreadRows(previous: [AgentSession]) {
         let recentlyUsed = Set(sortedSessions.prefix(Self.collapsedRowTarget).map(\.id))
         let previouslyRead = Set(previous.lazy.filter { !$0.isUnread }.map(\.id))
@@ -131,7 +169,8 @@ final class LauncherModel: ObservableObject {
     }
 
     var collapsedPanelHeight: CGFloat {
-        let rows = max(activeSessions.count, 1) // the empty row
+        let count = isExpanded ? activeSessions.count : (heldRows?.count ?? activeSessions.count)
+        let rows = max(count, 1) // the empty row
         return CGFloat(rows) * Metrics.rowHeight + Metrics.listTopPadding + Metrics.footerHeight
     }
 
@@ -144,12 +183,12 @@ final class LauncherModel: ObservableObject {
         if isExpanded {
             isExpanded = false
         } else {
-            afterGrowing { $0.isExpanded = true }
+            afterGrowing(to: .expanded) { $0.isExpanded = true }
         }
     }
 
-    private func afterGrowing(_ change: @escaping (LauncherModel) -> Void) {
-        prepareForFullHeight?()
+    private func afterGrowing(to presentation: PanelPresentation, _ change: @escaping (LauncherModel) -> Void) {
+        prepareForGrowth?(presentation)
         DispatchQueue.main.async { [weak self] in
             if let self { change(self) }
         }
@@ -171,10 +210,15 @@ final class LauncherModel: ObservableObject {
     }
 
     func open(_ session: AgentSession) {
+        guard sessions.contains(where: { $0.id == session.id }) else { return }
         lastOpened[session.id] = Date()
         preferences.set(lastOpened, forKey: "lastOpenedBySession")
         menuAgent = nil
-        isExpanded = false
+        if isExpanded && pointerInside {
+            collapseAfterVisit = true
+        } else {
+            isExpanded = false
+        }
         guard backend?.open(session) == true,
               sessions.contains(where: { $0.id == session.id && $0.isUnread }) else { return }
         let id = session.id
@@ -191,7 +235,7 @@ final class LauncherModel: ObservableObject {
         } else if menuAgent != nil || isExpanded {
             menuAgent = agent
         } else {
-            afterGrowing { $0.menuAgent = agent }
+            afterGrowing(to: .folderMenu) { $0.menuAgent = agent }
         }
     }
 

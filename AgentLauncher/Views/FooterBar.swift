@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Show all / Show less, and a + button for each agent.
+/// Session list, new-session buttons, and launcher settings.
 struct FooterBar: View {
     @ObservedObject var model: LauncherModel
 
@@ -22,7 +22,7 @@ struct FooterBar: View {
                     .foregroundStyle(.white.opacity(0.9))
                     .lineLimit(1)
                     .legible()
-                    .padding(.horizontal, model.panelWidth < 200 ? 6 : 12)
+                    .padding(.horizontal, model.panelWidth < 232 ? 3 : 10)
                     .frame(maxWidth: .infinity)
                     .frame(height: 32)
                 }
@@ -39,11 +39,26 @@ struct FooterBar: View {
                                 .interpolation(.high)
                                 .frame(width: 18, height: 18)
                         }
-                        .frame(width: model.panelWidth < 200 ? 40 : 46, height: 32)
+                        .frame(width: model.panelWidth < 232 ? 34 : 46, height: 32)
                     }
                     .buttonStyle(HoverButtonStyle(isOn: model.menuAgent == agent))
                     .accessibilityLabel("New \(agent.displayName) session")
                 }
+
+                Menu {
+                    Button("Quit Agent Launcher") { NSApp.terminate(nil) }
+                } label: {
+                    Image(systemName: "gearshape")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.8))
+                        .frame(width: 22, height: 32)
+                        .contentShape(Rectangle())
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .accessibilityLabel("Launcher settings")
+                .help("Launcher settings")
             }
             .padding(4)
         }

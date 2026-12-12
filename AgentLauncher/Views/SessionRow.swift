@@ -36,6 +36,7 @@ struct SessionRow: View {
             .frame(height: Metrics.rowHeight)
         }
         .buttonStyle(HoverButtonStyle())
+        .overlay { PanelDragSurface(click: action).accessibilityHidden(true) }
         .help(session.isUnread ? "Unread · \(statusWord)" : statusWord)
         .accessibilityLabel("\(session.title), \(session.agent.displayName), \(statusWord)\(session.isUnread ? ", unread" : "")")
     }
