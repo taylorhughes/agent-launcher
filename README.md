@@ -105,3 +105,8 @@ open -n build/Build/Products/Debug/AgentLauncher.app --env AL_STATE=expanded,men
   `NewSessionMenu`, and `PanelChrome` (background, hover, status dot).
 
 The agent icons in `Assets.xcassets` are the Claude and Codex desktop app icons.
+
+## License
+
+Apache License 2.0. See [LICENSE](LICENSE). The Claude and Codex names and icons belong
+to their owners and are not covered by this license.
