@@ -3,6 +3,15 @@
 A small always-on-top panel on your desktop that lists your recent
 coding-agent sessions (Claude Code and Codex) by latest activity, and starts new ones.
 
+<img src="docs/images/session-activity.gif" width="350" alt="A calendar session starts working and moves to the top. A reading-list session then finishes and turns blue for unread.">
+
+<details>
+<summary>See the new-session menu</summary>
+
+<img src="docs/images/new-session.png" width="350" alt="The Codex new-session menu offers Library, Cookbook, and No project.">
+
+</details>
+
 The panel refreshes local session metadata every five seconds. Click a title to open
 that session in its desktop app.
 
