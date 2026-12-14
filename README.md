@@ -1,4 +1,4 @@
-# Agent Launcher
+# Agent Launcher for Mac
 
 A small always-on-top panel on your desktop that lists your recent
 coding-agent sessions (Claude Code and Codex) by latest activity, and starts new ones.
